@@ -1,0 +1,777 @@
+---
+title: "Minicurso Introdução ao R e Python"
+subtitle: ""
+author: "Aula 2 - Bibliotecas, Ipeadata e Regressão"
+institute: ""
+
+execute:
+  echo: true
+  warning: false
+  message: false
+
+format:
+  beamer:
+    theme: Madrid
+    colortheme: default
+    fonttheme: default
+    aspectratio: 169
+    pdf-engine: xelatex
+    slide-level: 2
+    include-in-header:
+      text: |
+        \setbeamertemplate{navigation symbols}[default]
+        \renewcommand{\sectionname}{}
+---
+
+## Objetivo
+
+- Entender o que é uma biblioteca no R e conhecer as principais.
+
+- Baixar dados reais do **Ipeadata** com o pacote `ipeadatar`.
+
+- Seguir um roteiro profissional: **inspecionar, limpar, juntar e transformar** variáveis.
+
+- Estimar e interpretar um **OLS**.
+
+- Diferenciar **cross section** de **painel de dados**.
+
+## Pergunta de pesquisa
+
+**O que explica as diferenças de desenvolvimento educacional entre os estados brasileiros?**
+
+- Unidade de análise: as 27 Unidades da Federação.
+
+- Variáveis: IDHM (geral, educação, longevidade, renda), população e estabelecimentos de saúde.
+
+- Fonte: Ipeadata, acessado via R.
+
+## Roteiro da aula
+
+1. Bibliotecas: o que são e quais usar
+
+2. `ipeadatar`: encontrar e baixar séries
+
+3. Inspecionar e limpar
+
+4. Juntar bases e criar variáveis
+
+5. Explorar com gráficos
+
+6. Regressão OLS
+
+7. Cross section x Painel
+
+## Repositório
+
+https://github.com/sergiodaneris
+
+
+# 1. Bibliotecas
+
+## O que é uma biblioteca?
+
+- **Biblioteca (pacote)** = conjunto de funções, dados e documentação criado pela comunidade.
+
+- O R vem com o **base R** (`mean()`, `lm()`, `plot()`). O resto vem de pacotes.
+
+- Servem para: ganhar tempo, acessar dados, aplicar métodos específicos e garantir reprodutibilidade.
+
+- Origem: **CRAN** (oficial, +20 mil pacotes) e **GitHub** (versões em desenvolvimento).
+
+## Instalar x Carregar
+
+- **Instalar:** baixa o pacote. **Uma vez** por computador.
+
+- **Carregar:** ativa o pacote. **Toda sessão**.
+
+```{r}
+#| eval: false
+install.packages(c("ipeadatar", "dplyr", "lubridate",
+                   "tidyr", "ggplot2", "ggridges"))
+```
+
+```{r}
+library(ipeadatar)
+library(dplyr)
+library(lubridate)
+library(tidyr)
+library(ggplot2)
+library(ggridges)
+```
+
+## Bibliotecas de hoje {.smaller}
+
+| Pacote | Para que serve | Uso na aula |
+|:-----------|:------------------------------------|:-------------------------------|
+| `ipeadatar` | acessar séries do Ipeadata | baixar IDHM, população, saúde |
+| `dplyr` | filtrar, selecionar, criar e juntar | limpeza e transformação |
+| `lubridate` | trabalhar com datas | extrair o ano de `date` |
+| `tidyr` | reorganizar tabelas | formato longo para gráficos |
+| `ggplot2` | gráficos | exploração dos dados |
+| `ggridges` | distribuições em "cordilheira" | IDHM por região |
+| `stats` (base) | `lm()`, `cor()`, `summary()` | regressão OLS |
+
+Outros que valem conhecer: `plm`, `fixest`, `lmtest`, `sandwich`, `sidrar`, `rbcb`, `WDI`.
+
+## Os verbos do dplyr
+
+| Verbo | O que faz |
+|:-------------|:--------------------------------------|
+| `filter()` | mantém **linhas** que atendem a uma condição |
+| `select()` | mantém ou remove **colunas** |
+| `mutate()` | cria ou transforma colunas |
+| `rename()` | renomeia colunas |
+| `arrange()` | ordena |
+| `group_by()` + `summarise()` | resume por grupo |
+| `left_join()` / `inner_join()` | junta duas tabelas por chave |
+
+O operador `|>` significa **"e depois"**: o resultado de uma linha entra na próxima.
+
+
+# 2. ipeadatar
+
+## O pacote ipeadatar
+
+- `available_series()`: catálogo com todas as séries.
+
+- `search_series()`: busca por palavra-chave.
+
+- `metadata()`: descrição de uma série.
+
+- `ipeadata()`: **baixa os valores** a partir do código.
+
+```{r}
+series_ipeadata <- available_series()
+nrow(series_ipeadata)
+```
+
+## Séries que vamos usar
+
+| Código | Série | Nível |
+|:------------------|:-------------------------------------|:-------------|
+| `IDHM` | IDHM geral | Municipal |
+| `IDHMED` | IDHM - Educação | Municipal |
+| `IDHMLO` | IDHM - Longevidade | Municipal |
+| `ADH_IDHM_R` | IDHM - Renda | Municipal |
+| `ESTIMA_PO` | População estimada | Municipal |
+| `SIS_ESTABSAUDEUF` | Estabelecimentos de saúde | Municipal |
+
+## Conferindo no catálogo
+
+```{r}
+codigos <- c("IDHM", "IDHMED", "IDHMLO", "ADH_IDHM_R",
+             "ESTIMA_PO", "SIS_ESTABSAUDEUF")
+
+series_ipeadata |>
+  filter(code %in% codigos) |>
+  select(code, name, freq)
+```
+
+## Baixando os dados
+
+```{r}
+#| cache: true
+idhm_raw    <- ipeadata("IDHM")
+idhm_edu_raw  <- ipeadata("IDHMED")
+idhm_lon_raw  <- ipeadata("IDHMLO")
+idhm_ren_raw  <- ipeadata("ADH_IDHM_R")
+pop_raw     <- ipeadata("ESTIMA_PO")
+saude_raw   <- ipeadata("SIS_ESTABSAUDEUF")
+```
+
+## Anatomia do que o ipeadatar devolve
+
+```{r}
+glimpse(idhm_raw)
+```
+
+| Coluna | Significado |
+|:--------|:------------------------------------------|
+| `code` | código da série |
+| `date` | data da observação |
+| `value` | valor |
+| `uname` | nível territorial |
+| `tcode` | código do território (IBGE) |
+
+
+# 3. Inspecionar e limpar
+
+## Inspeção 1: níveis territoriais
+
+A mesma série traz **vários níveis**: precisamos escolher um.
+
+```{r}
+count(idhm_raw, uname)
+```
+
+```{r}
+count(pop_raw, uname)
+```
+
+## Inspeção 2: classes e ausentes
+
+```{r}
+class(idhm_raw$date)
+class(idhm_raw$tcode)
+sum(is.na(idhm_raw$value))
+```
+
+## Plano de limpeza
+
+Para **cada série**, repetimos os mesmos passos:
+
+1. Filtrar o nível territorial (`uname`).
+
+2. Extrair o **ano** a partir de `date`.
+
+3. Converter `tcode` em código numérico do Municipio.
+
+4. Filtrar o período (2000 a 2024).
+
+5. Manter só `Municipio`, `ANO` e o valor, com **nome da variável** significativo.
+
+Mesmo passo repetido? **Vira função.**
+
+## Função de limpeza
+
+```{r}
+limpar_estados <- function(dados, nome) {   # cria a função: recebe a base baixada (dados) e o nome desejado para a coluna de valor (nome)
+  out <- dados |>                           # começa a partir da base bruta e guarda o resultado em "out"; |> passa o resultado para a próxima linha
+    filter(uname == "States") |>      # mantém só as linhas de nível estadual (descarta Brasil, regiões, etc.)
+    mutate(ANO = year(date),                # cria a coluna ANO, extraindo só o ano da data (função do lubridate)
+           UF  = as.integer(as.character(tcode))) |>  # cria a coluna UF: converte o código do território para texto e depois para número inteiro
+    filter(ANO >= 2000, ANO <= 2024) |>     # mantém apenas o período de 2000 a 2024
+    select(UF, ANO, value)           # fica só com 3 colunas: código do UF, ano e valor da série
+
+  names(out)[3] <- nome                     # renomeia a 3ª coluna (value) para o nome que foi passado na função
+  out                                       # devolve a base limpa como resultado da função
+}                                       
+```
+
+## Aplicando a função
+
+```{r}
+idhm      <- limpar_estados(idhm_raw,     "IDHM")
+idhm_edu  <- limpar_estados(idhm_edu_raw, "IDHMEDU")
+idhm_lon  <- limpar_estados(idhm_lon_raw, "IDHMLONG")
+idhm_ren  <- limpar_estados(idhm_ren_raw, "IDHMREND")
+saude     <- limpar_estados(saude_raw,    "estab_saude")
+```
+
+```{r}
+head(idhm, 4)
+```
+
+## Conferindo a cobertura
+
+Quais anos e quantas UFs cada série possui?
+
+```{r}
+count(idhm, ANO)
+```
+
+```{r}
+n_distinct(idhm$UF)
+```
+
+## População: de município para UF
+
+A população vem por **município**. Os 2 primeiros dígitos do código do município são o código da UF.
+
+```{r}
+pop_uf <- pop_raw |>                         # começa da base bruta de população (por município) e guarda o resultado em pop_uf
+  filter(uname == "Municipality") |>         # mantém só as linhas de nível municipal (descarta Brasil, regiões, estados etc.)
+  mutate(ANO = year(date),                   # cria a coluna ANO, extraindo só o ano da data (função do lubridate)
+         UF  = as.integer(substr(as.character(tcode), 1, 2))) |>  # cria a coluna UF: transforma o código do município em texto, pega os 2 primeiros dígitos (código da UF) e converte para número
+  filter(ANO >= 2000, ANO <= 2024) |>        # mantém apenas o período de 2000 a 2024
+  group_by(UF, ANO) |>                       # agrupa as linhas por UF e ano: os próximos cálculos serão feitos dentro de cada grupo
+  summarise(populacao = sum(value, na.rm = TRUE),  # soma a população de todos os municípios de cada UF em cada ano, ignorando valores ausentes (NA)
+            n_mun = n(), .groups = "drop")   # conta quantos municípios entraram na soma de cada grupo; .groups = "drop" remove o agrupamento ao final
+```
+
+## Conferindo a agregação
+
+```{r}
+pop_uf |> filter(ANO == max(ANO)) |> arrange(desc(populacao)) |> head(5)
+```
+
+```{r}
+n_distinct(pop_uf$UF)
+```
+
+
+# 4. Juntar e transformar
+
+## Juntando as bases
+
+Chave de junção: **UF + ANO**.
+
+```{r}
+painel <- idhm |>
+  inner_join(idhm_edu, by = c("UF", "ANO")) |>
+  inner_join(idhm_lon, by = c("UF", "ANO")) |>
+  inner_join(idhm_ren, by = c("UF", "ANO")) |>
+  left_join(pop_uf |> select(UF, ANO, populacao), by = c("UF", "ANO")) |>
+  left_join(saude, by = c("UF", "ANO"))
+```
+
+```{r}
+dim(painel)
+```
+
+- `inner_join`: mantém só o que existe nas duas bases.
+- `left_join`: mantém tudo da base da esquerda.
+
+## Transformação 1: nome e região da UF
+
+O primeiro dígito do código da UF identifica a **região**.
+
+```{r}
+siglas <- c("11"="RO","12"="AC","13"="AM","14"="RR","15"="PA","16"="AP","17"="TO",
+  "21"="MA","22"="PI","23"="CE","24"="RN","25"="PB","26"="PE","27"="AL","28"="SE","29"="BA",
+  "31"="MG","32"="ES","33"="RJ","35"="SP","41"="PR","42"="SC","43"="RS",
+  "50"="MS","51"="MT","52"="GO","53"="DF")
+```
+
+```{r}
+painel <- painel |>
+  mutate(sigla = unname(siglas[as.character(UF)]),
+         regiao = case_when(UF %/% 10 == 1 ~ "Norte",
+                            UF %/% 10 == 2 ~ "Nordeste",
+                            UF %/% 10 == 3 ~ "Sudeste",
+                            UF %/% 10 == 4 ~ "Sul",
+                            UF %/% 10 == 5 ~ "Centro-Oeste"),
+         regiao = factor(regiao, levels = c("Norte", "Nordeste", "Centro-Oeste",
+                                            "Sudeste", "Sul")))
+```
+
+## Transformação 2: faixa de desenvolvimento
+
+Classificação do PNUD para o IDHM
+
+```{r}
+painel <- painel |>
+  mutate(faixa = cut(IDHM,
+                     breaks = c(0, 0.5, 0.6, 0.7, 0.8, 1),
+                     labels = c("Muito baixo", "Baixo", "Médio",
+                                "Alto", "Muito alto"),
+                     right = FALSE))
+```
+
+```{r}
+count(painel, ANO, faixa)
+```
+
+## Transformação 3: logaritmo e escala
+
+```{r}
+painel <- painel |>
+  mutate(pop_milhoes = populacao / 1e6,
+         log_pop = log(populacao))
+```
+
+- `log_pop`: coeficientes passam a ter leitura em **variação percentual**.
+
+- `pop_milhoes`: escala mais legível para tabelas.
+
+## Transformação 4: variação por UF
+
+`group_by()` + `lag()` calculam a variação em relação à observação anterior **dentro de cada UF**.
+
+```{r}
+painel <- painel |>
+  arrange(UF, ANO) |>
+  group_by(UF) |>
+  mutate(var_idhm = IDHM - lag(IDHM),
+         cresc_pop = (populacao / lag(populacao) - 1) * 100) |>
+  ungroup()
+```
+
+```{r}
+painel |> select(sigla, ANO, IDHM, var_idhm) |> head(4)
+```
+
+## Transformação 5: indicador por habitante
+
+Estabelecimentos de saúde por 100 mil habitantes
+
+```{r}
+painel <- painel |>
+  mutate(saude_100mil = estab_saude / populacao * 1e5)
+```
+
+```{r}
+painel |> filter(!is.na(saude_100mil)) |>
+  select(sigla, ANO, estab_saude, saude_100mil) |> head(4)
+```
+
+## Definindo o ano de referência
+
+O ano mais recente em que temos todos os IDHM:
+
+```{r}
+ano_ref <- painel |>
+  filter(!is.na(IDHM), !is.na(IDHMEDU), !is.na(IDHMLONG), !is.na(IDHMREND)) |>
+  summarise(max(ANO)) |> pull()
+ano_ref
+```
+
+```{r}
+corte <- painel |> filter(ANO == ano_ref)
+nrow(corte)
+```
+
+## Ranking das UFs
+
+Melhores
+
+```{r}
+corte |> arrange(desc(IDHM)) |>
+  select(sigla, regiao, IDHM, faixa) |> head(5)
+```
+
+Piores
+
+```{r}
+corte |> arrange(IDHM) |>
+  select(sigla, regiao, IDHM, faixa) |> head(5)
+```
+
+
+# 5. Explorando
+
+## Estatísticas descritivas
+
+```{r}
+corte |>
+  select(IDHM, IDHMEDU, IDHMLONG, IDHMREND, pop_milhoes) |>
+  summary()
+```
+
+## Média por região
+
+```{r}
+corte |>
+  group_by(regiao) |>
+  summarise(n = n(),
+            IDHM = mean(IDHM),
+            IDHMEDU = mean(IDHMEDU),
+            IDHMREND = mean(IDHMREND)) |>
+  mutate(across(where(is.numeric) & !n, \(x) round(x, 3)))
+```
+
+## Correlações
+
+```{r}
+corte |>
+  select(IDHMEDU, IDHMLONG, IDHMREND, log_pop) |>
+  cor(use = "complete.obs") |>
+  round(2)
+```
+
+## Gráfico: ranking de IDHM
+
+```{r}
+#| fig-width: 8
+#| fig-height: 4.6
+#| out-width: "62%"
+#| fig-align: center
+ggplot(corte, aes(x = reorder(sigla, IDHM), y = IDHM, fill = faixa)) +
+  geom_col() +
+  coord_flip() +
+  labs(title = paste("IDHM por UF -", ano_ref), x = NULL, y = "IDHM", fill = "Faixa")
+```
+
+## Gráfico: distribuição por região
+
+```{r}
+#| fig-width: 8
+#| fig-height: 4.2
+#| out-width: "62%"
+#| fig-align: center
+ggplot(painel, aes(x = IDHM, y = regiao, fill = regiao)) +
+  geom_density_ridges(alpha = 0.7, show.legend = FALSE) +
+  labs(title = "Distribuição do IDHM por região", x = "IDHM", y = NULL)
+```
+
+## Gráfico: os quatro índices lado a lado
+
+Formato **longo** com `pivot_longer()`
+
+```{r}
+longo <- corte |>
+  pivot_longer(c(IDHM, IDHMEDU, IDHMLONG, IDHMREND),
+               names_to = "indice", values_to = "valor")
+head(longo[, c("sigla", "indice", "valor")], 4)
+```
+
+## Gráfico: os quatro índices lado a lado
+
+```{r}
+#| fig-width: 8
+#| fig-height: 4.4
+#| out-width: "62%"
+#| fig-align: center
+ggplot(longo, aes(x = regiao, y = valor, fill = regiao)) +
+  geom_boxplot(show.legend = FALSE) +
+  facet_wrap(~ indice) +
+  labs(x = NULL, y = "Valor") +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+```
+
+## Gráfico: evolução por região
+
+```{r}
+#| fig-width: 8
+#| fig-height: 4.2
+#| out-width: "62%"
+#| fig-align: center
+painel |>
+  group_by(regiao, ANO) |>
+  summarise(IDHM = mean(IDHM), .groups = "drop") |>
+  ggplot(aes(x = ANO, y = IDHM, color = regiao)) +
+  geom_line(linewidth = 1) + geom_point(size = 2) +
+  labs(title = "IDHM médio por região", x = "Ano", color = "Região")
+```
+
+## Gráfico: renda x educação
+
+```{r}
+#| fig-width: 8
+#| fig-height: 4.2
+#| out-width: "62%"
+#| fig-align: center
+ggplot(corte, aes(x = IDHMREND, y = IDHMEDU)) +
+  geom_point(aes(color = regiao), size = 3) +
+  geom_smooth(method = "lm", se = FALSE, color = "black") +
+  labs(title = paste("Renda x Educação -", ano_ref),
+       x = "IDHM Renda", y = "IDHM Educação", color = "Região")
+```
+
+
+# 6. Regressão OLS
+
+## O que é o OLS?
+
+Encontra a reta que **minimiza a soma dos quadrados dos resíduos**.
+
+$$IDHMEDU_i = \beta_0 + \beta_1 \, IDHMREND_i + \varepsilon_i$$
+
+- $\beta_1$: variação esperada no IDHM-Educação quando o IDHM-Renda sobe 1 unidade.
+
+- $\varepsilon_i$: o que o modelo não explica.
+
+- Em R: `lm(y ~ x, data = base)`.
+
+## Modelo 1: simples
+
+```{r}
+modelo1 <- lm(IDHMEDU ~ IDHMREND, data = corte)
+modelo1
+```
+
+## Resultado {.smaller}
+
+```{r}
+summary(modelo1)
+```
+
+## Como ler
+
+- **Estimate:** coeficiente. **Std. Error:** incerteza do coeficiente.
+
+- **Pr(>|t|) < 0,05:** coeficiente estatisticamente diferente de zero a 5%.
+
+- **R-squared:** parcela da variação de $y$ explicada pelo modelo.
+
+```{r}
+b1 <- coef(modelo1)[["IDHMREND"]]
+round(b1 * 0.1, 3)
+```
+
+Leitura: **+0,10** no IDHM-Renda está associado a essa variação no IDHM-Educação.
+
+## Intervalo de confiança e previsão
+
+```{r}
+confint(modelo1)
+```
+
+```{r}
+novo <- data.frame(IDHMREND = c(0.65, 0.75, 0.85))
+predict(modelo1, newdata = novo)
+```
+
+## Diagnóstico dos resíduos
+
+```{r}
+#| fig-width: 7
+#| fig-height: 5
+#| out-width: "50%"
+#| fig-align: center
+par(mfrow = c(2, 2))
+plot(modelo1)
+par(mfrow = c(1, 1))
+```
+
+## Modelo 2: múltiplo
+
+$$IDHMEDU_i = \beta_0 + \beta_1 IDHMREND_i + \beta_2 IDHMLONG_i + \beta_3 \ln(pop_i) + \gamma \, regiao_i + \varepsilon_i$$
+
+```{r}
+modelo2 <- lm(IDHMEDU ~ IDHMREND + IDHMLONG + log_pop + regiao, data = corte)
+```
+
+## Modelo 2: resultado {.smaller}
+
+```{r}
+summary(modelo2)$coefficients |> round(3)
+```
+
+`regiao` entra como **dummies**: o coeficiente compara cada região com a região de referência (Norte).
+
+## Comparando os modelos
+
+```{r}
+data.frame(
+  modelo = c("1 - Simples", "2 - Múltiplo"),
+  n      = c(nobs(modelo1), nobs(modelo2)),
+  R2_aj  = round(c(summary(modelo1)$adj.r.squared,
+                   summary(modelo2)$adj.r.squared), 3),
+  sigma  = round(c(sigma(modelo1), sigma(modelo2)), 4)
+)
+```
+
+- Maior $R^2$ ajustado e menor `sigma` indicam melhor ajuste.
+
+## Cuidados na interpretação
+
+- Temos apenas **27 observações**: estimativas imprecisas.
+
+- Correlação **não é causalidade**: renda e educação se influenciam mutuamente.
+
+- Variáveis omitidas podem estar por trás da relação.
+
+- Um único ano esconde o que acontece **dentro** de cada estado ao longo do tempo.
+
+Como aproveitar o tempo? **Painel de dados.**
+
+
+# 7. Cross section x Painel
+
+## Três estruturas de dados
+
+| Estrutura | O que varia | Notação |
+|:-----------------|:--------------------------|:---------|
+| Cross section | várias unidades, **um** período | $y_i$ |
+| Série temporal | **uma** unidade, vários períodos | $y_t$ |
+| Painel | várias unidades **e** vários períodos | $y_{it}$ |
+
+## Na nossa base
+
+**Cross section:** as 27 UFs em um único ano.
+
+```{r}
+corte |> select(sigla, ANO, IDHMEDU, IDHMREND) |> head(4)
+```
+
+**Painel:** as 27 UFs em todos os anos.
+
+```{r}
+painel |> select(sigla, ANO, IDHMEDU, IDHMREND) |> head(4)
+```
+
+## O painel é balanceado?
+
+```{r}
+count(painel, UF) |> count(n, name = "qtde_UFs")
+```
+
+- **Balanceado:** todas as UFs observadas em todos os anos.
+
+- **Não balanceado:** faltam períodos para alguma unidade.
+
+## O que o painel enxerga a mais
+
+Cada linha liga **o mesmo estado** ao longo do tempo.
+
+```{r}
+#| fig-width: 8
+#| fig-height: 4.2
+#| out-width: "62%"
+#| fig-align: center
+ggplot(painel, aes(x = IDHMREND, y = IDHMEDU, group = UF, color = regiao)) +
+  geom_line() + geom_point() +
+  labs(x = "IDHM Renda", y = "IDHM Educação", color = "Região")
+```
+
+## Três estimações para a mesma relação
+
+```{r}
+m_cs   <- lm(IDHMEDU ~ IDHMREND, data = corte)                       # cross section
+m_pool <- lm(IDHMEDU ~ IDHMREND, data = painel)                      # painel agrupado
+m_fe   <- lm(IDHMEDU ~ IDHMREND + factor(UF), data = painel)         # efeitos fixos de UF
+m_fe2  <- lm(IDHMEDU ~ IDHMREND + factor(UF) + factor(ANO), data = painel)  # + efeitos de ano
+```
+
+## Comparando os coeficientes
+
+```{r}
+pega <- function(m) summary(m)$coefficients["IDHMREND", c("Estimate", "Std. Error")]
+
+tab <- rbind(pega(m_cs), pega(m_pool), pega(m_fe), pega(m_fe2))
+
+data.frame(modelo = c("Cross section", "Painel agrupado",
+                      "Efeitos fixos UF", "Efeitos fixos UF + ano"),
+           n = c(nobs(m_cs), nobs(m_pool), nobs(m_fe), nobs(m_fe2)),
+           round(tab, 3), row.names = NULL)
+```
+
+## Como interpretar a diferença
+
+- **Cross section / agrupado:** compara estados **entre si** (estados ricos têm mais educação).
+
+- **Efeitos fixos de UF:** compara cada estado com **ele mesmo** ao longo do tempo. Elimina tudo que é fixo no estado (geografia, história, instituições).
+
+- **Efeitos fixos de ano:** elimina choques que atingem todos os estados no mesmo ano.
+
+- Se os coeficientes mudam muito, há **heterogeneidade não observada** relevante.
+
+## Resumo comparativo
+
+| | Cross section | Painel |
+|:------------------|:--------------------|:------------------------|
+| Observações | $N$ | $N \times T$ |
+| Dimensão temporal | não | sim |
+| Controla efeito fixo da unidade | não | **sim** |
+| Estuda dinâmica | não | sim |
+| Pacotes | `lm` | `lm`, `plm`, `fixest` |
+
+## Pacotes para painel
+
+```{r}
+#| eval: false
+library(plm)
+plm(IDHMEDU ~ IDHMREND, data = painel,
+    index = c("UF", "ANO"), model = "within")
+
+library(fixest)
+feols(IDHMEDU ~ IDHMREND | UF + ANO, data = painel, cluster = ~UF)
+```
+
+- `plm`: efeitos fixos, aleatórios e teste de Hausman.
+
+- `fixest`: rápido, com erros padrão agrupados (*cluster*) por UF.
+
+
+## Aplicação prática
+
+- Reproduzir o roteiro com um novo ano de referência.
+
+- Usar `saude_100mil` (estabelecimentos de saúde por 100 mil habitantes) como explicativa de `IDHMLONG`.
+
+- Criar uma nova variável transformada (variação, razão ou faixa) e interpretar.
+
+- Estimar o modelo em cross section e em painel e **comparar** os coeficientes.
+
+- Buscar com `search_series()` uma série nova do Ipeadata e incorporá-la ao painel.
